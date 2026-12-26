@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import "Schedule.js" as Schedule
+import "ServiceBridge.js" as Bridge
 
 Item {
   id: root
@@ -444,10 +445,15 @@ Item {
   }
 
   Component.onCompleted: {
+    // Replacement bars cannot hand their widgets this service (see
+    // ServiceBridge.js), so publish it there as well as in the shell's map.
+    Bridge.set(root)
     root.nowEpoch = Date.now()
     configDirProcess.running = true
     root.updateCurrent()
     root.refreshCatalog()
   }
+
+  Component.onDestruction: Bridge.clear(root)
 }
 

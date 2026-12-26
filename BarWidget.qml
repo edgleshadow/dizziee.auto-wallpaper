@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "ServiceBridge.js" as Bridge
 
 BarWidget {
   id: root
@@ -15,9 +16,24 @@ BarWidget {
     directory: Qt.resolvedUrl("i18n")
   }
 
-  readonly property var service: bar && bar.shell
-    ? bar.shell.serviceFor(root.moduleName) : null
+  // The stock bar hands widgets a shell whose serviceFor() finds this
+  // plugin's service. A replacement bar (e.g. Liminal) hands them a
+  // service-less facade instead, so fall back to the instance the service
+  // published in ServiceBridge.js. resolveService() also runs on a timer
+  // while unresolved, since the service may register after this widget.
+  property var service: null
   readonly property bool ready: service !== null
+
+  function resolveService() {
+    var host = bar && bar.shell ? bar.shell : null
+    var found = null
+    if (host && typeof host.serviceFor === "function") {
+      try { found = host.serviceFor(root.moduleName) } catch (e) { found = null }
+    }
+    if (!found) found = Bridge.get()
+    if (found !== root.service) root.service = found
+    return found
+  }
   property bool opened: false
   readonly property bool showError: ready && service.lastError !== ""
 
@@ -49,6 +65,7 @@ BarWidget {
   function applyNow() { if (ready) service.applyNext() }
 
   function injectPanel() {
+    root.resolveService()
     var target = panelLoader.item
     if (!target) return
     target.bar = root.bar
@@ -57,8 +74,17 @@ BarWidget {
     target.service = root.service
   }
 
-  onBarChanged: injectPanel()
+  onBarChanged: { root.resolveService(); root.injectPanel() }
   onServiceChanged: injectPanel()
+
+  Timer {
+    interval: 200
+    running: root.service === null
+    repeat: true
+    onTriggered: root.resolveService()
+  }
+
+  Component.onCompleted: root.resolveService()
 
   Loader {
     id: panelLoader

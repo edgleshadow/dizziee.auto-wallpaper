@@ -5,6 +5,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Schedule.js" as Schedule
+import "ServiceBridge.js" as Bridge
 
 Panel {
   id: root
@@ -14,6 +15,25 @@ Panel {
   property var anchorItem: null
   property var hostWidget: null
   property var service: null
+  // The host and the bar widget inject `service` when they can (see
+  // BarWidget.qml); when they cannot — a replacement bar's service-less
+  // facade, or a panel loaded before the service registered — take the
+  // instance the service published in ServiceBridge.js.
+  function resolveService() {
+    if (root.service) return root.service
+    var found = Bridge.get()
+    if (found) root.service = found
+    return root.service
+  }
+
+  Timer {
+    interval: 200
+    running: root.service === null
+    repeat: true
+    onTriggered: root.resolveService()
+  }
+
+  Component.onCompleted: root.resolveService()
   readonly property var barIdentity: hostWidget || root
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color dim: Qt.darker(foreground, 1.45)
@@ -64,6 +84,7 @@ Panel {
     + (root.gridRows > 1 ? (root.gridRows - 1) * root.cellSpacing : 0)
 
   function open() {
+    root.resolveService()
     if (service) {
       service.nowEpoch = new Date().getTime()
       // Only when opened: refresh current wallpaper + warm Omarchy thumbnails.
